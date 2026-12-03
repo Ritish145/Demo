@@ -1,0 +1,27 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/ritish145/demo   # must be lowercase
+  tag: latest                          # the pipeline will override this with the commit SHA
+  pullPolicy: IfNotPresent
+
+containerPort: 8080
+
+service:
+  type: ClusterIP
+  port: 80
+
+env:
+  APP_ENV: local
+  GREETING: "Hello from the demo app"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+securityContext:
+  runAsUser: 10001

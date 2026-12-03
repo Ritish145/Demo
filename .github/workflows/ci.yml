@@ -6,7 +6,6 @@ on:
   pull_request:
     branches: [main]
 
-# Least privilege: the default token can only read the repo.
 permissions:
   contents: read
 
@@ -23,14 +22,21 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Lint Helm chart
+        run: |
+          helm lint helm/demo -f helm/demo/values-dev.yaml
+          helm lint helm/demo -f helm/demo/values-prod.yaml
+
+      - name: Render chart
+        run: helm template demo helm/demo -f helm/demo/values-prod.yaml > /dev/null
+
   build-and-push:
-    # Only build and publish images from main, never from pull requests.
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write   # needed only here, to push to GHCR
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -57,3 +63,38 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy-dev:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      IMAGE_TAG: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+
+      - name: Deploy with Helm
+        run: |
+          helm upgrade --install demo helm/demo \
+            --namespace dev --create-namespace \
+            -f helm/demo/values-dev.yaml \
+            --set image.tag=${IMAGE_TAG} \
+            --wait --timeout 180s
+
+      - name: Smoke test
+        run: |
+          kubectl -n dev port-forward svc/demo 8080:80 &
+          sleep 5
+          curl --fail --silent http://localhost:8080/health
+          curl --fail --silent http://localhost:8080/
+
+      - name: Debug info on failure
+        if: failure()
+        run: |
+          kubectl -n dev get pods,svc
+          kubectl -n dev describe pods
+          kubectl -n dev logs -l app.kubernetes.io/instance=demo --tail=50
