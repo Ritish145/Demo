@@ -25,3 +25,10 @@ resources:
 
 securityContext:
   runAsUser: 10001
+  
+ingress:
+  enabled: false
+  className: nginx
+  host: demo.localhost
+  path: /
+  annotations: {}
