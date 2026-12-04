@@ -111,8 +111,46 @@ jobs:
           curl --fail --silent http://localhost:8080/
 
       - name: Debug info on failure
+
         if: failure()
         run: |
           kubectl -n dev get pods,svc
           kubectl -n dev describe pods
           kubectl -n dev logs -l app.kubernetes.io/instance=demo --tail=50
+  
+  deploy-prod:
+    needs: deploy-dev
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+    env:
+      IMAGE_TAG: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+
+      - name: Deploy to prod with Helm
+        run: |
+          helm upgrade --install demo helm/demo \
+            --namespace prod --create-namespace \
+            -f helm/demo/values-prod.yaml \
+            --set image.tag=${IMAGE_TAG} \
+            --wait --timeout 180s
+
+      - name: Smoke test
+        run: |
+          kubectl -n prod port-forward svc/demo 8080:80 &
+          sleep 5
+          curl --fail --silent http://localhost:8080/health
+          curl --fail --silent http://localhost:8080/
+
+      - name: Debug info on failure
+        if: failure()
+        run: |
+          kubectl -n prod get pods,svc
+          kubectl -n prod describe pods
+          kubectl -n prod logs -l app.kubernetes.io/instance=demo --tail=50
