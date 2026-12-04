@@ -7,7 +7,7 @@ from app.main import build_response
 class BuildResponseTests(unittest.TestCase):
     def test_health(self):
         status, body = build_response("/health")
-        self.assertEqual(status, 201)
+        self.assertEqual(status, 200)
         self.assertEqual(body, {"status": "ok"})
 
     def test_root_uses_environment_variables(self):
