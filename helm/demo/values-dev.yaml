@@ -3,3 +3,6 @@ replicaCount: 1
 env:
   APP_ENV: dev
   GREETING: "Hello from DEV"
+
+ingress:
+  enabled: true
